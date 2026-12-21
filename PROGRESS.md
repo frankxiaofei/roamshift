@@ -1,0 +1,61 @@
+# Roamshift 实施进度
+
+分支：`codex/roamshift-delivery`  
+交接提交：`0bf300d`  
+日志目录：`.roamshift-logs/`（不入库）
+
+## 当前状态
+
+- 已完成：基线核对、PR-01 工作区拆分与真实回归、T001 资源清单、T003 runner。
+- 进行中：按依赖推进 PR-02 及后续可本地实现部分。
+- 未宣称：E01–E13、24+1、独立远端、双副本、Pi/dsh。
+
+## 基线（改代码前）
+
+- 命令：`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo build --locked`、`python3 tests/live.py --context kiri`
+- 退出码：全部 0
+- 证据：`.roamshift-logs/baseline-20261221T065837Z/`
+- 实测：本机 Darwin arm64 与 kiri Alpine Linux aarch64 对当时 `Cargo.lock` 均为 114 行 / 2870 字节；定时任务 `604854d1ba0c4387b21ce24f98c3e67d` 重启后 `recovered`，容器已删除。
+- 说明：kiri 容器与提交端同宿主，不计为独立云主机。
+
+## PR-01 / T004
+
+变更：
+- 根包保留 CLI 与 `roamshift::{router,directory}` 导出。
+- 新增 `crates/core`（`roamshift-core`）承载纯选路规则。
+- CI 改为 `--workspace`，并增加 `cargo test --locked --workspace`。
+- 增加真实库测试与 CLI 兼容测试。无 Mock。
+
+测试证据（`.roamshift-logs/pr01-20261221T065934Z/`）：
+- `cargo fmt --check` → 0
+- `cargo clippy --locked --workspace --all-targets -- -D warnings` → 0
+- `cargo test --locked --workspace` → 0（CLI 3 + placement 4）
+- `cargo build --locked --workspace` → 0
+- `python3 tests/live.py --context kiri` → 0
+- 锁文件更新后输入变为 124 行 / 2999 字节，两端独立 `wc` 一致；任务 `b3a9c4260a8e440ca6d506bc384f06a7` 已清理。
+
+## T001
+
+见 `docs/test-resources.md`。独立主机、第二租户、对象存储、可撤销授权、Pi、dsh、获准集群为 BLOCKED。
+
+## T003
+
+新增 `tests/live/runner.py`：真实依赖检查、run_id、完整日志、PASSED/FAILED/BLOCKED/NOT_RUN 汇总、容器残留检查。缺 Docker Unix socket 或镜像时 live 项返回 BLOCKED，退出码 2。
+
+实测：`python3 tests/live/runner.py --context kiri` → 退出码 2（因独立 Linux 与 PostgreSQL 记 BLOCKED，不是失败）。run_id `f0b22842e0d64b708aab1af70b6f13c9`，PASSED 7 / FAILED 0 / BLOCKED 2 / NOT_RUN 1。live 任务 `b9045f2ab59242419a61eb2171521689` 结果 124/2999 并已删除容器。日志：`.roamshift-logs/runner-f0b22842e0d64b708aab1af70b6f13c9/`。
+
+## 阻塞
+
+- 无独立 Linux 主机，E01 的“独立 Linux 进程”不能用本机容器替代。
+- 无 PostgreSQL，PR-04 及之后的持久化验收待真实数据库。
+- 无第二租户、对象存储、可撤销授权。
+- 未跑 Hermes 模型调用；Pi、dsh 不在 PATH。
+- `itai-test` kube 上下文未授权，不使用。
+- 24 小时墙钟验收尚未开始。
+
+## 下一步
+
+1. 提交 PR-01。
+2. PR-02 版本化协议与双侧校验。
+3. PR-03 本机常驻服务。
+4. 在 kiri 上准备专用 PostgreSQL 测试实例后做 PR-04；拉镜像失败则标 BLOCKED 并继续不依赖数据库的部分。
