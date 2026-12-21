@@ -1,7 +1,7 @@
 [workspace]
-members = [".", "crates/core"]
+members = [".", "crates/core", "crates/protocol"]
 resolver = "3"
-default-members = ["."]
+default-members = [".", "crates/protocol"]
 
 [package]
 name = "roamshift"

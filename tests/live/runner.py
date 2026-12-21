@@ -98,6 +98,7 @@ def main() -> int:
 
     run_id = uuid.uuid4().hex
     started = utc_now()
+    os.environ.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
     log_root = Path(os.environ.get("ROAMSHIFT_LOG_DIR", ROOT / ".roamshift-logs"))
     log_dir = log_root / f"runner-{run_id}"
     log_dir.mkdir(parents=True, exist_ok=False)

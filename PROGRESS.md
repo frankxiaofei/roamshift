@@ -53,9 +53,23 @@
 - `itai-test` kube 上下文未授权，不使用。
 - 24 小时墙钟验收尚未开始。
 
+## PR-02 / T002
+
+变更：
+- 新增 `crates/protocol` 与二进制 `roamshift-protocol validate <kind>`。
+- 覆盖注册、心跳、选路、托管、认领、信封、回执、事件、计划和交接。
+- 调用方 `examples/protocol_client.py` 用真实 `Cargo.lock` 摘要和当前时钟生成请求，再交给校验进程。
+- `examples/placement.py` 按 `CARGO_TARGET_DIR` 查找 CLI，避免测到过期二进制。
+
+测试证据：
+- `.roamshift-logs/pr02-rebuild-20261221T070203Z/`：fmt/clippy/test/build 均为 0；protocol client 0；live 0。任务 `a481a65b393d4d1c9e81e5dfe86ab9a9`，输入 182 行 / 4425 字节。
+- `.roamshift-logs/pr02-retarget-20261221T070241Z/`：路径修正后 protocol client 与 live 再次为 0。
+- 协议单元测试 5 项通过，含拒绝未知字段、Bearer 证明、latest_local 外发快照、无执行器的 selected、无产物的只读成功。
+
+说明：T010 的注册表迁移依赖真实 PostgreSQL，留到 PR-04/PR-06。
+
 ## 下一步
 
-1. 提交 PR-01。
-2. PR-02 版本化协议与双侧校验。
-3. PR-03 本机常驻服务。
-4. 在 kiri 上准备专用 PostgreSQL 测试实例后做 PR-04；拉镜像失败则标 BLOCKED 并继续不依赖数据库的部分。
+1. 提交 PR-02。
+2. PR-03 本机常驻服务、健康检查与优雅退出。
+3. 在 kiri 上准备专用 PostgreSQL 测试实例后做 PR-04；拉镜像失败则标 BLOCKED 并继续不依赖数据库的部分。
