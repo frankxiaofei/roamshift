@@ -37,6 +37,8 @@ One run on macOS arm64 with Linux arm64 and Hermes CLI 0.16.0 produced the follo
 | Restart after completion | The same timestamp and counts were recovered |
 | Hermes answer and independent decimal calculation | Both returned 25.18 bytes per line |
 
+The [first GitHub-hosted Linux run](https://github.com/frankxiaofei/roamshift/actions/runs/50723512432) also recovered one receipt after two restarts. CI runs without Hermes or model credentials.
+
 A local Docker daemon can sleep with your laptop. This experiment proves the worker can outlive the submitting process. A separate always-on host is needed for offline execution.
 
 ## Try a separate host
