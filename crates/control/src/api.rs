@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::db::Database;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -19,15 +20,17 @@ struct Inner {
     config: Config,
     addr: SocketAddr,
     stopping: AtomicBool,
+    database: Option<Database>,
 }
 
 impl AppState {
-    pub fn new(config: Config, addr: SocketAddr) -> Self {
+    pub fn new(config: Config, addr: SocketAddr, database: Option<Database>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 config,
                 addr,
                 stopping: AtomicBool::new(false),
+                database,
             }),
         }
     }
@@ -86,13 +89,33 @@ async fn ready(State(state): State<AppState>, headers: HeaderMap) -> Response {
         attach_trace(&headers, &mut response);
         return response;
     }
+    if let Some(database) = &state.inner.database
+        && database.ping().await.is_err()
+    {
+        let mut response = (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(Ready {
+                status: "database_unavailable",
+                addr: state.inner.addr.to_string(),
+                bind_scope: "loopback",
+            }),
+        )
+            .into_response();
+        attach_trace(&headers, &mut response);
+        return response;
+    }
     let scope = if state.inner.config.bind.ip().is_loopback() {
         "loopback"
     } else {
         "nonlocal"
     };
+    let status = if state.inner.database.is_some() {
+        "ready"
+    } else {
+        "ready_no_database"
+    };
     let mut response = Json(Ready {
-        status: "ready",
+        status,
         addr: state.inner.addr.to_string(),
         bind_scope: scope,
     })

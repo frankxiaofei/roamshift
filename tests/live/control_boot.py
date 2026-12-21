@@ -83,7 +83,7 @@ def main():
         ready_status, _, ready = get(f"http://127.0.0.1:{port}/readyz")
         if health_status != 200 or health.get("status") != "ok":
             raise RuntimeError(f"health failed: {health}")
-        if ready_status != 200 or ready.get("status") != "ready":
+        if ready_status != 200 or ready.get("status") not in ("ready", "ready_no_database"):
             raise RuntimeError(f"ready failed: {ready}")
         if health_headers.get("x-request-id") != "boot-check" and health_headers.get("X-Request-Id") != "boot-check":
             # urllib may normalize header names.

@@ -81,8 +81,24 @@
 - `python3 tests/live/control_boot.py` → 0：真实进程监听、health/ready 200、拒绝 `0.0.0.0`、SIGTERM 退出 0
 - 既有 live 与 protocol client 仍为 0
 
+## PR-04 / T005
+
+变更：
+- `migrations/001_base.sql` 与 `.down.sql`
+- `crates/control/src/db.rs`：连接、事务、`SELECT now()`、升级与回退
+- `roamshift-control migrate up|down`
+- 配置 `DATABASE_URL` 后就绪检查探测真实数据库
+
+测试证据（`.roamshift-logs/pr04c-20261221T070815Z/`）：
+- 在 kiri 拉取 `postgres:16-alpine` `sha256:24fe5bafb6d4221d3e1f3cbce9e5f8059c401219a5b02eb2ac84307a1b2be967`
+- `python3 tests/live/postgres_migrate.py` → 0：空库升级、写入租户、数据库时钟、回退删除 `tenant`、再次升级恢复
+- 本机容器 PostgreSQL 只证明本地持久化，不算独立云数据库
+- clippy/test/build/control_boot/live 均为 0
+
+清理：迁移测试容器已删除。手工拉起的 `roamshift-pg-e0e9547c71ff` 随后删除。
+
 ## 下一步
 
-1. 提交 PR-03。
-2. 在 kiri 准备专用 PostgreSQL 后做 PR-04。
-3. 继续身份、注册与后续 PR。
+1. 提交 PR-04。
+2. PR-05 双重身份、租户隔离与本机双副本。
+3. 独立测试集群仍 BLOCKED。
