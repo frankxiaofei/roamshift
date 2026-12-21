@@ -97,8 +97,21 @@
 
 清理：迁移测试容器已删除。手工拉起的 `roamshift-pg-e0e9547c71ff` 随后删除。
 
+## PR-05 / T006 T007 起步
+
+变更：
+- `migrations/002_identity.sql`：principal、device_binding、private_object、auth_audit
+- Bearer 令牌只存摘要；跨租户读取返回 404 并写拒绝审计
+- 两个本机 `roamshift-control` 进程共享同一 PostgreSQL
+
+测试证据（`.roamshift-logs/pr05b-20261221T070951Z/`）：
+- `python3 tests/live/auth_isolation.py` → 0
+- 所有者可读 `obj-a`，另一租户 404，缺令牌 401，设备绑定隔离
+- 停掉一个副本后另一副本 `/readyz` 为 ready，对象仍可查
+- 独立测试集群与两套正式隔离账号仍 BLOCKED
+
 ## 下一步
 
-1. 提交 PR-04。
-2. PR-05 双重身份、租户隔离与本机双副本。
-3. 独立测试集群仍 BLOCKED。
+1. 提交 PR-05。
+2. PR-06 能力发布与实例注册。
+3. 继续心跳、桌面/Linux 执行器与选路。

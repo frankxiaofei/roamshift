@@ -21,6 +21,10 @@ impl Database {
         Ok(Self { pool })
     }
 
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     pub async fn ping(&self) -> Result<()> {
         sqlx::query_scalar::<_, i32>("SELECT 1")
             .fetch_one(&self.pool)
@@ -44,7 +48,7 @@ impl Database {
     pub async fn migrate_up(&self, dir: &Path) -> Result<Vec<String>> {
         self.ensure_ledger().await?;
         let mut applied = Vec::new();
-        for version in ["001_base"] {
+        for version in ["001_base", "002_identity"] {
             if self.is_applied(version).await? {
                 continue;
             }
@@ -67,7 +71,7 @@ impl Database {
     pub async fn migrate_down(&self, dir: &Path) -> Result<Vec<String>> {
         self.ensure_ledger().await?;
         let mut reverted = Vec::new();
-        for version in ["001_base"] {
+        for version in ["002_identity", "001_base"] {
             if !self.is_applied(version).await? {
                 continue;
             }

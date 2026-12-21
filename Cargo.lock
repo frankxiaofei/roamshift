@@ -1091,9 +1091,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "hex",
  "roamshift-protocol",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
  "tokio",
