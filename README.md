@@ -1,61 +1,135 @@
-# Roamshift
+<h1 align="center">Roamshift</h1>
 
-**Which parts of an agent's job can keep running when you close your laptop?**
+<p align="center"><strong>One agent. More than one machine.</strong></p>
 
-[中文](README.zh-CN.md) · [Live runs](https://github.com/frankxiaofei/roamshift/actions/workflows/live.yml) · [Routing contract](docs/placement.md) · [24-hour test plan](docs/roadmap.md)
+<p align="center">
+  Roamshift is a Rust library and CLI that helps agents choose where to run each task.<br>
+  Keep work close to its data, use a remote worker when it qualifies, and explain when neither can run it.
+</p>
 
-Say you ask an agent to prepare a report at 9 AM. If tonight's snapshot is enough, an authorized worker can take it now. If the report needs tomorrow's edits in a desktop app, the agent should wait for that device. The two requests sound almost identical. They need different execution plans.
+<p align="center">
+  <a href="#quickstart"><b>Quickstart</b></a> ·
+  <a href="docs/placement.md">Routing contract</a> ·
+  <a href="docs/roadmap.md">24-hour test plan</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-Roamshift is an early Rust project for making that decision across local and remote workers. The goal is to keep agents like Hermes, Pi and dsh useful around the clock, without copying an entire desktop session.
+<p align="center">
+  <a href="https://github.com/frankxiaofei/roamshift/actions/workflows/live.yml"><img src="https://github.com/frankxiaofei/roamshift/actions/workflows/live.yml/badge.svg?branch=main" alt="Live execution on Linux"></a>
+</p>
 
-## Try a real handoff
+## What happens when you close your laptop?
 
-Use macOS or Linux with Rust 1.85+, Python 3.10+ and a running Docker daemon accessible through a Unix socket. The demo uses this repository's `Cargo.lock` as its only input file.
+“Have the report ready at 9 AM.” One detail changes where the agent can do the work.
+
+- **Use tonight's export.** An approved snapshot can go to an always-on worker before the laptop goes offline.
+- **Use the spreadsheet as it looks at 9 AM.** If only the laptop can read the live workbook, last night's export would give the wrong answer. The agent should explain what it needs and wait, if the deadline allows.
+
+The user knows which data matters. The runtime knows which machines can access it. **Roamshift turns those constraints into a placement decision** that different agents can share.
+
+> **Prototype.** The Rust selector, a one-shot Docker worker and a local Hermes example run today. The report above illustrates the goal. A persistent cloud scheduler, unattended agent runs, and Pi and dsh integrations are [on the roadmap](docs/roadmap.md).
+
+## Why a shared execution layer?
+
+A scheduler decides **when** work is due. An agent decides **what** to do. Device availability and permissions can change between runs. **Which machine is allowed and able to do it now?**
+
+| What changes between runs | What Roamshift gives the runtime |
+| --- | --- |
+| A tool is available on only one machine | Require that capability or bind the task to a specific device. A preferred worker can never override either constraint. |
+| A device goes offline or its model access expires | In live mode, exclude workers without a successful check from the last 60 seconds. Return a reason for each exclusion. |
+| Several workers qualify | Prefer the one that needs the fewest input bytes transferred. If the file is already local, it can stay there. |
+| No worker qualifies | Return `selected: null`. The caller can wait, ask for access or report a missed deadline without silently relaxing a requirement. |
+
+Suppose you have connected a Linux worker to Hermes and want Pi to use it too. Once the Pi adapter describes its tasks and supplies the same worker information, it can reuse the placement rules. You can change the ranking or health check policy in one place. Each agent keeps its own planning loop, memory and tools.
+
+The selector only needs metadata. The runtime can choose a worker **before sending the file or starting a model call**.
+
+## One file, three decisions
+
+The [live demo](tests/live.py) probes a host and a network-disabled Linux container. It changes the required capabilities while keeping the input file fixed.
+
+![A plain wc stays on the desktop. Requiring isolated Linux selects the container. Requiring local and isolated together selects neither.](docs/assets/placement.svg)
+
+The `wc` command counts newlines and bytes. The adapter assigns `local` to the host and `isolated` to the container. Neither offers both. The third decision is as useful as the first two. It tells the agent that both workers lack a required capability.
+
+## Quickstart
+
+Use macOS or Linux with Git, Rust 1.85+, Python 3.10+ and a running Docker daemon on a Unix socket. The default run needs no model credentials.
 
 ```sh
+git clone https://github.com/frankxiaofei/roamshift.git
+cd roamshift
 cargo build --locked
 docker pull alpine:3.20
 python3 tests/live.py --context "$(docker context show)"
 ```
 
-1. Probe the host and a network-disabled Linux container. For an ordinary count, Rust picks the host to avoid moving bytes. Require isolated Linux and the container wins. Require both local-only and isolated capabilities and neither qualifies.
-2. Submit a 15-second timer and let the submitter exit. Kill and restart the waiting container. Two processes race to claim the job when it becomes due.
-3. Check the SHA-256 digest and count newlines and bytes. Restart the container after completion and verify that it reads the saved receipt. The test removes the container.
+After the three decisions, the test submits a 15-second timer. The submitter exits. The test kills the waiting container, restarts it before the deadline, then starts it again after completion to check the saved result. It removes the container at the end.
 
-To have an installed, configured **Hermes** CLI analyze the receipt, append `--hermes`. This makes a real, potentially billable model call through your local Hermes profile. Use a dedicated profile with tools disabled. The prompt contains two counts. The container receives no agent credentials.
+| What to look for | [Observed on GitHub-hosted Linux](https://github.com/frankxiaofei/roamshift/actions/runs/50723651073) |
+| --- | --- |
+| Host and container count the same `Cargo.lock` | Both reported 114 newlines and 2,870 bytes |
+| Two processes compete for the job | One `claimed`, one `skipped`, one `completed` |
+| The same container starts again | `recovered` returned the original timestamp and counts |
+
+This shows a worker outliving its submitter. A local Docker daemon can still sleep with the laptop. Deleting the container loses the receipt, and the claim only coordinates processes in that container.
+
+### Add Hermes
+
+With a configured local Hermes CLI, run the same experiment and ask Hermes to calculate bytes per line. This makes a potentially billable model call. Use a dedicated profile with tools disabled.
 
 ```sh
 python3 tests/live.py --context "$(docker context show)" --hermes
 ```
 
-One run on macOS arm64 with Linux arm64 and Hermes CLI 0.16.0 produced the following results.
+The [Hermes adapter](examples/hermes_report.py) passes the two verified counts and a question to the local CLI. The file stays out of the prompt, and the worker receives no agent credentials. In a macOS arm64 run with Hermes CLI 0.16.0, Hermes returned **25.18 bytes per line**, matching the independent decimal calculation. CI skips this model call.
 
-| Observation | Result |
-| --- | --- |
-| Host and container | Both counted 114 newlines and 2,870 bytes |
-| Two contenders | One claim, one skip, one completion |
-| Restart after completion | The same timestamp and counts were recovered |
-| Hermes answer and independent decimal calculation | Both returned 25.18 bytes per line |
+<details>
+<summary><b>Try a separate host over SSH</b></summary>
 
-The [first GitHub-hosted Linux run](https://github.com/frankxiaofei/roamshift/actions/runs/50723512432) also recovered one receipt after two restarts. CI runs without Hermes or model credentials.
-
-A local Docker daemon can sleep with your laptop. This experiment proves the worker can outlive the submitting process. A separate always-on host is needed for offline execution.
-
-## Try a separate host
-
-Use an existing, trusted Docker context over SSH with Alpine 3.20 already present. This example sends the lockfile, checksum and fixed worker script to that host. It never mounts the project. The remote timer uses the worker's clock. Record the `job` value from the submitted event.
+Use a trusted Docker context over SSH with Alpine 3.20 already present. Set `SSH_CONTEXT` to its name. The [example](examples/scheduled.py) sends the lockfile, checksum and fixed worker script. It mounts no project directory. The timer runs on the worker's clock.
 
 ```sh
 python3 examples/scheduled.py submit --remote --context "$SSH_CONTEXT" --delay 300
-# Later, set JOB to the returned job ID.
+```
+
+Save the `job` value from the submitted event as `JOB`. After the timer fires, inspect the logs and remove the completed container.
+
+```sh
 python3 examples/scheduled.py status --remote --context "$SSH_CONTEXT" --job "$JOB"
 python3 examples/scheduled.py remove --remote --context "$SSH_CONTEXT" --job "$JOB"
 ```
 
-The job and receipt live in the container until you remove it. Use a trusted host and image. Access to the Docker daemon is privileged. This path needs independent verification on your host.
+Docker access is privileged. Use a host and image you trust. The SSH path still needs independent validation. The Linux CI run uses a local Docker socket.
 
-## Where it stands
+</details>
 
-The Rust library and CLI decide placement. The example adapters probe real tools and execute one bounded, read-only workload. The optional Hermes step runs on the submitting machine after verification. A durable cloud scheduler, unattended agent execution, portable skills, scoped connector grants, and Pi and dsh integrations are [planned](docs/roadmap.md).
+## Connect an agent runtime
 
-What task would you trust to run while your laptop is offline? [Describe the input it needs and what must stay on your machine.](https://github.com/frankxiaofei/roamshift/issues)
+Use [`Query::decide`](src/router.rs) in Rust or call the CLI from any language. The [Python adapter](examples/placement.py) shows the full loop.
+
+1. **Describe the task.** A trusted adapter supplies the account, permitted workers, required tools and any device binding or deadline. It probes each worker and estimates input transfer and runtime.
+2. **Select a worker.** Send JSON over stdin to `roamshift decide` for a fresh probe or `roamshift decide-live` with timestamped health checks. The selector returns JSON on stdout.
+3. **Act on the decision.** The adapter dispatches to the selected worker or handles the refusal. Authentication, access enforcement, retries and result delivery stay with the caller.
+
+In the isolated Linux run, the decision shows why the desktop was excluded.
+
+```json
+{
+  "selected": "container",
+  "assessments": [
+    { "id": "desktop", "reason": "missing_capability" },
+    { "id": "container", "reason": "eligible" }
+  ]
+}
+```
+
+See the [request fields, rejection reasons and ranking rules](docs/placement.md). Only trusted callers should supply permissions and health evidence.
+
+## The 24-hour test
+
+Our target for Hermes, Pi and dsh is a full day with the laptop offline. Schedule 24 hourly tasks on approved snapshots and verify **24 on-time results, no misses and no duplicate deliveries**. A separate task requiring a live desktop file must stay device-bound and explain why it is waiting.
+
+Getting there requires cloud-owned schedules, pinned skill versions, revocable connector access and receipts that survive worker replacement. We will [verify each agent separately](docs/roadmap.md).
+
+[What would you leave running overnight?](https://github.com/frankxiaofei/roamshift/issues) Tell us which inputs can travel and which must stay on your machine.

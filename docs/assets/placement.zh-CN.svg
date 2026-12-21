@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="310" viewBox="0 0 1000 310" role="img" aria-labelledby="title desc">
+  <title id="title">同一份文件，三次执行环境选择</title>
+  <desc id="desc">普通统计留在本机。隔离的 Linux 统计交给容器。同时要求 local 和 isolated 时，没有执行器满足要求。</desc>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#435375" opacity=".38"/>
+    </pattern>
+    <linearGradient id="panel" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#1c304e"/><stop offset="1" stop-color="#131e36"/>
+    </linearGradient>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #f0f6ff; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 18px; }
+      .caption { font-size: 15px; fill: #aabbd7; }
+      .head { font-size: 15px; fill: #afc6e4; letter-spacing: 2px; font-weight: 600; }
+      .label { font-size: 19px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect width="1000" height="310" fill="#0c1426" rx="18"/>
+  <rect width="1000" height="310" fill="url(#dots)" rx="18"/>
+  <text x="35" y="39" class="head">任务要求</text>
+  <text x="699" y="39" class="head">执行环境</text>
+  <rect x="391" y="55" width="218" height="225" rx="18" fill="url(#panel)" stroke="#3e5677"/>
+  <g fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M471 120h11c14 0 18-28 32-28h15m-8-8 8 8-8 8" stroke="#68e7ca"/>
+    <path d="M471 92h11c14 0 18 28 32 28h15m-8-8 8 8-8 8" stroke="#82b4ff"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="500" y="168" font-size="27" font-weight="700">Roamshift</text>
+    <path d="M422 188h156" stroke="#3e5677"/>
+    <text x="500" y="220" font-size="17">先检查执行条件</text>
+    <text x="500" y="247" class="caption">再优先减少数据传输</text>
+  </g>
+  <g transform="translate(0 88)">
+    <path d="M317 0h74m218 0h68" fill="none" stroke="#65e6c8" stroke-width="2"/>
+    <path d="M674 -5 682 0 674 5" fill="#65e6c8"/>
+    <circle cx="391" r="4" fill="#65e6c8"/><circle cx="609" r="4" fill="#65e6c8"/>
+    <rect x="32" y="-32" width="285" height="64" rx="11" fill="#121f36" stroke="#2c3b57"/>
+    <circle cx="56" r="5" fill="#65e6c8"/>
+    <text x="76" y="6" class="mono">wc</text>
+    <rect x="685" y="-32" width="283" height="64" rx="11" fill="#121f36" stroke="#2c3b57"/>
+    <g transform="translate(702 -18)" stroke="#65e6c8" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="5" width="26" height="19" rx="2"/><path d="M2 29h32"/></g>
+    <text x="754" y="-3" class="label">本机</text>
+    <text x="754" y="19" class="caption">无需传输文件</text>
+  </g>
+  <g transform="translate(0 168)">
+    <path d="M317 0h74m218 0h68" fill="none" stroke="#86b6ff" stroke-width="2"/>
+    <path d="M674 -5 682 0 674 5" fill="#86b6ff"/>
+    <circle cx="391" r="4" fill="#86b6ff"/><circle cx="609" r="4" fill="#86b6ff"/>
+    <rect x="32" y="-32" width="285" height="64" rx="11" fill="#121f36" stroke="#2c3b57"/>
+    <circle cx="56" r="5" fill="#86b6ff"/>
+    <text x="76" y="6" class="mono">wc + Linux + isolated</text>
+    <rect x="685" y="-32" width="283" height="64" rx="11" fill="#121f36" stroke="#2c3b57"/>
+    <g transform="translate(702 -18)" stroke="#86b6ff" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M18 2 32 10v16l-14 8-14-8V10zM4 10l14 8 14-8M18 18v16"/></g>
+    <text x="754" y="-3" class="label">Linux 容器</text>
+    <text x="754" y="19" class="caption">满足隔离要求</text>
+  </g>
+  <g transform="translate(0 248)">
+    <path d="M317 0h74m218 0h68" fill="none" stroke="#ffbc70" stroke-width="2"/>
+    <path d="M674 -5 682 0 674 5" fill="#ffbc70"/>
+    <circle cx="391" r="4" fill="#ffbc70"/><circle cx="609" r="4" fill="#ffbc70"/>
+    <rect x="32" y="-32" width="285" height="64" rx="11" fill="#121f36" stroke="#2c3b57"/>
+    <circle cx="56" r="5" fill="#ffbc70"/>
+    <text x="76" y="6" class="mono">local + isolated</text>
+    <rect x="685" y="-32" width="283" height="64" rx="11" fill="#121f36" stroke="#2c3b57"/>
+    <g transform="translate(702 -18)" stroke="#ffbc70" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><circle cx="18" cy="18" r="14"/><path d="m8 8 20 20"/></g>
+    <text x="754" y="-3" class="label">无匹配项</text>
+    <text x="754" y="19" class="caption">没有执行器同时满足两项</text>
+  </g>
+</svg>
