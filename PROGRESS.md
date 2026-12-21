@@ -110,8 +110,20 @@
 - 停掉一个副本后另一副本 `/readyz` 为 ready，对象仍可查
 - 独立测试集群与两套正式隔离账号仍 BLOCKED
 
+## PR-06 / T010 T011 起步
+
+变更：
+- `migrations/003_registry.sql`：agent、capability_release、executor、binding，发布后摘要不可改
+- 创建草稿、发布、排空、注册、列表、跨租户不可见
+- 同一 `start_id` 注册幂等
+
+测试证据：
+- `.roamshift-logs/pr06-20261221T071107Z/` 首次注册通过，但不可变校验 SQL 写坏，不能作为证据
+- `.roamshift-logs/pr06b-20261221T071129Z/registry.log`：修正后真实 `UPDATE` 被触发器拒绝，两个本机进程注册成功
+- 独立 Linux 主机仍 BLOCKED，本机 sleep 进程不算独立节点
+
 ## 下一步
 
-1. 提交 PR-05。
-2. PR-06 能力发布与实例注册。
-3. 继续心跳、桌面/Linux 执行器与选路。
+1. 提交 PR-06。
+2. PR-07 心跳代次与失联下线。
+3. 继续桌面/Linux 执行器。

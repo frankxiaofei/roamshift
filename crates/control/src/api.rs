@@ -1,10 +1,11 @@
 use crate::auth::{self, Identity};
 use crate::config::Config;
 use crate::db::Database;
+use crate::registry;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
 use std::net::SocketAddr;
@@ -61,6 +62,12 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/health", get(health))
         .route("/v1/objects/{object_id}", get(get_object))
         .route("/v1/devices/{device_id}", get(get_device))
+        .route("/v1/agents", post(create_agent))
+        .route("/v1/releases/{release_id}/publish", post(publish_release))
+        .route("/v1/releases/{release_id}/drain", post(drain_release))
+        .route("/v1/executors/register", post(register_executor))
+        .route("/v1/executors", get(list_executors))
+        .route("/v1/executors/{executor_id}/drain", post(drain_executor))
         .with_state(state)
 }
 
@@ -240,6 +247,120 @@ async fn ready(State(state): State<AppState>, headers: HeaderMap) -> Response {
     .into_response();
     attach_trace(&headers, &mut response);
     response
+}
+
+async fn create_agent(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<roamshift_protocol::messages::CreateAgentRequest>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "create_agent").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match registry::create_agent(database, &identity, &request).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"code":"invalid_request","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn publish_release(
+    State(state): State<AppState>,
+    Path(release_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    release_action(state, headers, release_id, "publish").await
+}
+
+async fn drain_release(
+    State(state): State<AppState>,
+    Path(release_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    release_action(state, headers, release_id, "drain").await
+}
+
+async fn release_action(
+    state: AppState,
+    headers: HeaderMap,
+    release_id: String,
+    action: &str,
+) -> Response {
+    let identity = match require_identity(&state, &headers, action).await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    let result = if action == "publish" {
+        registry::publish(database, &identity, &release_id).await
+    } else {
+        registry::drain(database, &identity, &release_id).await
+    };
+    match result {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"code":"conflict","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn register_executor(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<roamshift_protocol::messages::RegisterExecutorRequest>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "register_executor").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match registry::register_executor(database, &identity, &request).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"code":"invalid_request","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn list_executors(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let identity = match require_identity(&state, &headers, "list_executors").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match registry::list_executors(database, &identity).await {
+        Ok(body) => Json(body).into_response(),
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
+async fn drain_executor(
+    State(state): State<AppState>,
+    Path(executor_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "drain_executor").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match registry::drain_executor(database, &identity, &executor_id).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"code":"not_found","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
 }
 
 fn attach_trace(headers: &HeaderMap, response: &mut Response) {

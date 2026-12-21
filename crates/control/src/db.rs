@@ -48,7 +48,7 @@ impl Database {
     pub async fn migrate_up(&self, dir: &Path) -> Result<Vec<String>> {
         self.ensure_ledger().await?;
         let mut applied = Vec::new();
-        for version in ["001_base", "002_identity"] {
+        for version in ["001_base", "002_identity", "003_registry"] {
             if self.is_applied(version).await? {
                 continue;
             }
@@ -71,7 +71,7 @@ impl Database {
     pub async fn migrate_down(&self, dir: &Path) -> Result<Vec<String>> {
         self.ensure_ledger().await?;
         let mut reverted = Vec::new();
-        for version in ["002_identity", "001_base"] {
+        for version in ["003_registry", "002_identity", "001_base"] {
             if !self.is_applied(version).await? {
                 continue;
             }
