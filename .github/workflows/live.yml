@@ -1,0 +1,29 @@
+name: Live execution
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'examples/**'
+      - 'tests/**'
+      - 'Cargo.*'
+      - '.github/workflows/live.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo build --locked
+      - run: docker pull alpine:3.20
+      - name: Exercise real placement, timer, and restart recovery
+        run: python3 tests/live.py --context default

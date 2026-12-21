@@ -1,0 +1,11 @@
+[package]
+name = "roamshift"
+version = "0.1.0"
+edition = "2024"
+description = "Execution placement for agents across local and remote workers"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
