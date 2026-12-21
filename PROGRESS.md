@@ -68,8 +68,21 @@
 
 说明：T010 的注册表迁移依赖真实 PostgreSQL，留到 PR-04/PR-06。
 
+## PR-03 / T004 服务入口
+
+变更：
+- 新增 `crates/control` 与 `roamshift-control`。
+- 默认绑定 `127.0.0.1:7480`，拒绝非本机地址。
+- `/healthz`、`/readyz`、`/v1/health`，响应带 `x-request-id`。
+- SIGTERM/Ctrl-C 优雅退出。
+
+测试证据（`.roamshift-logs/pr03b-20261221T070403Z/`）：
+- fmt/clippy/test/build 均为 0
+- `python3 tests/live/control_boot.py` → 0：真实进程监听、health/ready 200、拒绝 `0.0.0.0`、SIGTERM 退出 0
+- 既有 live 与 protocol client 仍为 0
+
 ## 下一步
 
-1. 提交 PR-02。
-2. PR-03 本机常驻服务、健康检查与优雅退出。
-3. 在 kiri 上准备专用 PostgreSQL 测试实例后做 PR-04；拉镜像失败则标 BLOCKED 并继续不依赖数据库的部分。
+1. 提交 PR-03。
+2. 在 kiri 准备专用 PostgreSQL 后做 PR-04。
+3. 继续身份、注册与后续 PR。
