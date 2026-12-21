@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod db;
 mod registry;
+mod resolve;
 
 use anyhow::{Context, Result, bail};
 use config::Config;

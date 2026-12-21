@@ -2,6 +2,7 @@ use crate::auth::{self, Identity};
 use crate::config::Config;
 use crate::db::Database;
 use crate::registry;
+use crate::resolve;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -72,6 +73,7 @@ pub fn router(state: AppState) -> Router {
             "/v1/executors/{executor_id}/heartbeat",
             post(heartbeat_executor),
         )
+        .route("/v1/routes/resolve", post(resolve_route))
         .with_state(state)
 }
 
@@ -400,6 +402,26 @@ async fn heartbeat_executor(
         Err(error) => (
             StatusCode::CONFLICT,
             Json(serde_json::json!({"code":"conflict","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn resolve_route(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<roamshift_protocol::messages::ResolveRouteRequest>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "resolve").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match resolve::resolve(database, &identity, &request).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"code":"invalid_request","public_reason": error.to_string()})),
         )
             .into_response(),
     }

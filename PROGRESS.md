@@ -135,8 +135,27 @@
 - `python3 tests/live/heartbeat.py` → 0：真实等待 46 秒后实例离开目录，重连代次 1→2，旧心跳被拒
 - `cargo test --locked --workspace` → 0
 
+## PR-08 / PR-10 局部
+
+变更：
+- 新增 `crates/worker`：探测真实 `wc`/`uname`，出站注册并立即心跳
+- `POST /v1/routes/resolve` 只从本租户在线目录构造候选，推荐不建任务
+
+测试证据（`.roamshift-logs/pr08-10b-20261221T071506Z/`）：
+- clippy/test/build/live 均为 0
+- `python3 tests/live/worker_resolve.py` → 0：桌面 worker 注册并心跳，快照与 latest_local 都选中该执行器
+- Alpine `wc` 探针成功，但容器无法访问 Mac 上的控制端口；`aarch64-unknown-linux-musl` 交叉链接失败。Linux 执行器注册记 BLOCKED
+
+## 尚未完成
+
+- PR-09 独立 Linux Worker 注册与 E01/E02
+- PR-11 及之后的解释审计、任务派发、SSE、调度交接、产物、Skill、连接器、沙箱
+- PR-26–30 SDK 与 Hermes/Pi/dsh 24+1
+- E01–E13 全部未宣称通过
+- 独立主机、第二正式账号、对象存储、可撤销授权、Pi、dsh、24 小时墙钟仍缺
+
 ## 下一步
 
-1. 提交 PR-07。
-2. 桌面与 Linux 执行器真实注册。
-3. 受信目录选路。
+1. 提交桌面 worker 与目录选路。
+2. 解决 Linux 执行器到控制面的真实网络路径，或在获准 Linux 主机上运行。
+3. 继续 PR-12 任务状态机与派发。
