@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod registry;
 mod resolve;
+mod state;
 
 use anyhow::{Context, Result, bail};
 use config::Config;

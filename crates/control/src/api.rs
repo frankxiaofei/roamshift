@@ -3,6 +3,7 @@ use crate::config::Config;
 use crate::db::Database;
 use crate::registry;
 use crate::resolve;
+use crate::state;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -74,6 +75,10 @@ pub fn router(state: AppState) -> Router {
             post(heartbeat_executor),
         )
         .route("/v1/routes/resolve", post(resolve_route))
+        .route("/v1/tasks", post(submit_task))
+        .route("/v1/tasks/{task_id}", get(get_task))
+        .route("/v1/assignments/claim", post(claim_assignment))
+        .route("/v1/attempts/{attempt_id}/complete", post(complete_attempt))
         .with_state(state)
 }
 
@@ -422,6 +427,132 @@ async fn resolve_route(
         Err(error) => (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"code":"invalid_request","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn submit_task(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<serde_json::Value>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "submit_task").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let Some(request_key) = payload.get("idempotency_key").and_then(|v| v.as_str()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"code":"invalid_request","public_reason":"idempotency_key required"})),
+        )
+            .into_response();
+    };
+    let Some(input_digest) = payload.get("input_digest").and_then(|v| v.as_str()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"code":"invalid_request","public_reason":"input_digest required"})),
+        )
+            .into_response();
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match state::submit_task(database, &identity, request_key, &payload, input_digest).await {
+        Ok(body) => (StatusCode::ACCEPTED, Json(body)).into_response(),
+        Err(error) if error.to_string().contains("conflict") => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"code":"conflict","public_reason":"idempotency conflict"})),
+        )
+            .into_response(),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"code":"invalid_request","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn get_task(
+    State(state): State<AppState>,
+    Path(task_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "get_task").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match state::get_task(database, &identity, &task_id).await {
+        Ok(Some(body)) => Json(body).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
+async fn claim_assignment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<serde_json::Value>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "claim").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let Some(executor_id) = payload.get("executor_id").and_then(|v| v.as_str()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Some(session_epoch) = payload.get("session_epoch").and_then(|v| v.as_i64()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match state::claim(database, &identity, executor_id, session_epoch).await {
+        Ok(Some(body)) => Json(body).into_response(),
+        Ok(None) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"code":"conflict","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn complete_attempt(
+    State(state): State<AppState>,
+    Path(attempt_id): Path<String>,
+    headers: HeaderMap,
+    Json(payload): Json<serde_json::Value>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "complete").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    let database = state.inner.database.as_ref().expect("database");
+    match state::complete(
+        database,
+        &identity,
+        state::CompleteReport {
+            attempt_id: &attempt_id,
+            session_epoch: payload
+                .get("session_epoch")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            lease_epoch: payload
+                .get("lease_epoch")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            artifact_digest: payload
+                .get("artifact_digest")
+                .and_then(|v| v.as_str())
+                .unwrap_or(""),
+            lines: payload.get("lines").and_then(|v| v.as_i64()).unwrap_or(-1),
+            bytes: payload.get("bytes").and_then(|v| v.as_i64()).unwrap_or(-1),
+        },
+    )
+    .await
+    {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"code":"conflict","public_reason": error.to_string()})),
         )
             .into_response(),
     }

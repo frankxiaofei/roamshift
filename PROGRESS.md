@@ -146,16 +146,28 @@
 - `python3 tests/live/worker_resolve.py` → 0：桌面 worker 注册并心跳，快照与 latest_local 都选中该执行器
 - Alpine `wc` 探针成功，但容器无法访问 Mac 上的控制端口；`aarch64-unknown-linux-musl` 交叉链接失败。Linux 执行器注册记 BLOCKED
 
+## PR-12 / PR-13 最小切片
+
+变更：
+- `migrations/004_runtime.sql`：task、step、attempt、task_event，活动尝试部分唯一
+- 提交任务、同键复用、异载荷 409
+- 桌面 worker 认领后对本机 `Cargo.lock` 跑真实 `wc -lc` 并回报
+
+测试证据：
+- `.roamshift-logs/pr12c-20261221T071643Z/dispatch.log`：任务成功，计数与独立 `wc` 一致
+- `.roamshift-logs/pr12d-20261221T071705Z/`：resolve 未创建任务；迁移含 004；原 live 回归通过
+- 锁文件现为 2601 行 / 63744 字节，以当次独立 `wc` 为准
+
 ## 尚未完成
 
 - PR-09 独立 Linux Worker 注册与 E01/E02
-- PR-11 及之后的解释审计、任务派发、SSE、调度交接、产物、Skill、连接器、沙箱
+- SSE、双副本租约竞争、故障接管、调度交接、产物存储、Skill、连接器、沙箱
 - PR-26–30 SDK 与 Hermes/Pi/dsh 24+1
 - E01–E13 全部未宣称通过
 - 独立主机、第二正式账号、对象存储、可撤销授权、Pi、dsh、24 小时墙钟仍缺
 
 ## 下一步
 
-1. 提交桌面 worker 与目录选路。
-2. 解决 Linux 执行器到控制面的真实网络路径，或在获准 Linux 主机上运行。
-3. 继续 PR-12 任务状态机与派发。
+1. 提交任务派发切片。
+2. 解决 Linux 执行器到控制面的真实网络路径。
+3. 继续租约过期、SSE 与调度。

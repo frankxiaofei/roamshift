@@ -206,9 +206,9 @@ def main():
         if status != 200 or local.get("outcome") != "selected":
             raise RuntimeError(local)
         # Recommendation must not create tasks.
-        tasks = psql(name, "SELECT to_regclass('task')")
-        if tasks not in ("",):
-            raise RuntimeError("resolve created unexpected task storage")
+        tasks = psql(name, "SELECT count(*) FROM task")
+        if tasks != "0":
+            raise RuntimeError("resolve created unexpected tasks")
         linux = docker(
             "run", "--rm", "--network", "none", "--pull=never", "alpine:3.20",
             "wc", "-lc",
