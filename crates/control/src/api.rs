@@ -68,6 +68,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/executors/register", post(register_executor))
         .route("/v1/executors", get(list_executors))
         .route("/v1/executors/{executor_id}/drain", post(drain_executor))
+        .route(
+            "/v1/executors/{executor_id}/heartbeat",
+            post(heartbeat_executor),
+        )
         .with_state(state)
 }
 
@@ -358,6 +362,44 @@ async fn drain_executor(
         Err(error) => (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({"code":"not_found","public_reason": error.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+async fn heartbeat_executor(
+    State(state): State<AppState>,
+    Path(executor_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<roamshift_protocol::messages::HeartbeatRequest>,
+) -> Response {
+    let identity = match require_identity(&state, &headers, "heartbeat").await {
+        Ok(identity) => identity,
+        Err(response) => return response,
+    };
+    if let Err(error) = roamshift_protocol::validate::validate_heartbeat(&request) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(
+                serde_json::json!({"code":"invalid_request","public_reason": error.public_reason}),
+            ),
+        )
+            .into_response();
+    }
+    let database = state.inner.database.as_ref().expect("database");
+    match registry::heartbeat(
+        database,
+        &identity,
+        &executor_id,
+        request.session_epoch as i64,
+        request.seq as i64,
+    )
+    .await
+    {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"code":"conflict","public_reason": error.to_string()})),
         )
             .into_response(),
     }

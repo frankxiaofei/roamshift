@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS executor (
     capacity INTEGER NOT NULL CHECK (capacity > 0),
     reserved INTEGER NOT NULL DEFAULT 0 CHECK (reserved >= 0),
     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    heartbeat_seq BIGINT NOT NULL DEFAULT 0,
     draining BOOLEAN NOT NULL DEFAULT FALSE,
     revoked_at TIMESTAMPTZ,
     PRIMARY KEY (tenant_id, executor_id),

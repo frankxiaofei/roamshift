@@ -122,8 +122,21 @@
 - `.roamshift-logs/pr06b-20261221T071129Z/registry.log`：修正后真实 `UPDATE` 被触发器拒绝，两个本机进程注册成功
 - 独立 Linux 主机仍 BLOCKED，本机 sleep 进程不算独立节点
 
+## PR-07 / T011 T014 起步
+
+变更：
+- 心跳按会话代次和递增序号更新 `last_seen_at`
+- 重放序号与旧代次被拒绝
+- 目录只列出数据库时间 45 秒内仍有心跳的实例
+- 同环境新 `start_id` 重连提升代次
+
+测试证据（`.roamshift-logs/pr07-20261221T071200Z/`）：
+- registry 仍通过，两个执行器 ID 不同
+- `python3 tests/live/heartbeat.py` → 0：真实等待 46 秒后实例离开目录，重连代次 1→2，旧心跳被拒
+- `cargo test --locked --workspace` → 0
+
 ## 下一步
 
-1. 提交 PR-06。
-2. PR-07 心跳代次与失联下线。
-3. 继续桌面/Linux 执行器。
+1. 提交 PR-07。
+2. 桌面与 Linux 执行器真实注册。
+3. 受信目录选路。

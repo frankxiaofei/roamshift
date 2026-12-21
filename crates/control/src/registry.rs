@@ -181,17 +181,53 @@ pub async fn register_executor(
         published.push(release_id);
     }
 
-    let executor_id = format!("exec-{}", Uuid::new_v4().simple());
+    let previous: Option<(String, i64)> = sqlx::query_as(
+        "SELECT executor_id, session_epoch FROM executor
+         WHERE tenant_id = $1 AND subject_id = $2 AND environment = $3 AND revoked_at IS NULL
+         ORDER BY session_epoch DESC LIMIT 1",
+    )
+    .bind(&identity.tenant_id)
+    .bind(&identity.subject_id)
+    .bind(&request.environment)
+    .fetch_optional(db.pool())
+    .await?;
+    let executor_id = previous
+        .as_ref()
+        .map(|item| item.0.clone())
+        .unwrap_or_else(|| format!("exec-{}", Uuid::new_v4().simple()));
+    let session_epoch = previous.map(|item| item.1 + 1).unwrap_or(1);
     let mut tx = db.begin().await?;
+    if session_epoch > 1 {
+        sqlx::query(
+            "UPDATE executor
+             SET session_epoch = $1, start_id = $2, last_seen_at = now(), heartbeat_seq = 0, draining = FALSE
+             WHERE tenant_id = $3 AND executor_id = $4",
+        )
+        .bind(session_epoch)
+        .bind(request.start_id.as_str())
+        .bind(&identity.tenant_id)
+        .bind(&executor_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(serde_json::json!({
+            "protocol": "v1",
+            "executor_id": executor_id,
+            "session_epoch": session_epoch,
+            "heartbeat_interval_ms": 15000,
+            "expires_at": expires_at(db).await?,
+        }));
+    }
     sqlx::query(
         "INSERT INTO executor (
             tenant_id, executor_id, subject_id, environment, session_epoch, start_id, capacity
-        ) VALUES ($1,$2,$3,$4,1,$5,$6)",
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7)",
     )
     .bind(&identity.tenant_id)
     .bind(&executor_id)
     .bind(&identity.subject_id)
     .bind(&request.environment)
+    .bind(session_epoch)
     .bind(request.start_id.as_str())
     .bind(request.capacity as i32)
     .execute(&mut *tx)
@@ -210,7 +246,7 @@ pub async fn register_executor(
     Ok(serde_json::json!({
         "protocol": "v1",
         "executor_id": executor_id,
-        "session_epoch": 1,
+        "session_epoch": session_epoch,
         "heartbeat_interval_ms": 15000,
         "expires_at": expires_at(db).await?,
     }))
@@ -221,6 +257,7 @@ pub async fn list_executors(db: &Database, identity: &Identity) -> Result<serde_
         "SELECT executor_id, environment, session_epoch, draining
          FROM executor
          WHERE tenant_id = $1 AND revoked_at IS NULL
+           AND last_seen_at > now() - interval '45 seconds'
          ORDER BY executor_id",
     )
     .bind(&identity.tenant_id)
@@ -258,6 +295,37 @@ pub async fn drain_executor(
         bail!("executor is not visible");
     }
     Ok(serde_json::json!({"executor_id": executor_id, "draining": true}))
+}
+
+pub async fn heartbeat(
+    db: &Database,
+    identity: &Identity,
+    executor_id: &str,
+    session_epoch: i64,
+    seq: i64,
+) -> Result<serde_json::Value> {
+    let updated = sqlx::query(
+        "UPDATE executor
+         SET last_seen_at = now(), heartbeat_seq = $1
+         WHERE tenant_id = $2 AND executor_id = $3 AND subject_id = $4
+           AND session_epoch = $5 AND heartbeat_seq < $1
+           AND revoked_at IS NULL AND draining = FALSE",
+    )
+    .bind(seq)
+    .bind(&identity.tenant_id)
+    .bind(executor_id)
+    .bind(&identity.subject_id)
+    .bind(session_epoch)
+    .execute(db.pool())
+    .await?;
+    if updated.rows_affected() != 1 {
+        bail!("heartbeat rejected");
+    }
+    Ok(serde_json::json!({
+        "executor_id": executor_id,
+        "seq": seq,
+        "expires_at": expires_at(db).await?,
+    }))
 }
 
 async fn expires_at(db: &Database) -> Result<String> {
