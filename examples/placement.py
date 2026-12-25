@@ -9,6 +9,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
 ACCOUNT = str(os.getuid())
 
 
@@ -66,7 +67,7 @@ def route(candidates, requires, prefer=None, checks=None):
     start = time.monotonic()
     decision = json.loads(
         command(
-            [ROOT / "target/debug/roamshift", mode], json.dumps(request).encode()
+            [TARGET / "debug/roamshift", mode], json.dumps(request).encode()
         )
     )
     log(

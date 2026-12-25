@@ -3,3 +3,5 @@ __pycache__/
 *.log
 .env*
 .DS_Store
+.roamshift-logs/
+

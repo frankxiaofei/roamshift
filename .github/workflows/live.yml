@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'crates/**'
       - 'examples/**'
       - 'tests/**'
       - 'Cargo.*'
@@ -22,8 +23,9 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo build --locked
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo build --locked --workspace
+      - run: cargo test --locked --workspace
       - run: docker pull alpine:3.20
       - name: Exercise real placement, timer, and restart recovery
         run: python3 tests/live.py --context default

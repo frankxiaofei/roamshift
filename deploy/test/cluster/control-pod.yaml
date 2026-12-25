@@ -1,0 +1,183 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roamshift-control-opt
+  namespace: hdec-llm
+  labels:
+    roamshift.test: control
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: roamshift-control
+  namespace: hdec-llm
+  labels:
+    app: roamshift-control
+    roamshift.test: control
+spec:
+  restartPolicy: Always
+  containers:
+    - name: control
+      image: reg.hdec.com/pdc/postgres:15-alpine
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 7480
+      env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: roamshift-test-auth
+              key: DATABASE_URL
+        - name: ROAMSHIFT_MIGRATIONS
+          value: /opt/roamshift/migrations
+        - name: ROAMSHIFT_BIND
+          value: 0.0.0.0:7480
+        - name: ROAMSHIFT_ALLOW_NONLOCAL
+          value: "1"
+      volumeMounts:
+        - name: opt
+          mountPath: /opt/roamshift
+      command:
+        - sh
+        - -c
+        - |
+          mkdir -p /opt/roamshift/migrations /tmp/roamshift
+          while true; do
+            if [ -x /opt/roamshift/roamshift-control ]; then
+              /opt/roamshift/roamshift-control >>/tmp/roamshift/control.log 2>&1
+            fi
+            sleep 2
+          done
+  volumes:
+    - name: opt
+      persistentVolumeClaim:
+        claimName: roamshift-control-opt
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roamshift-linux-opt
+  namespace: hdec-llm
+  labels:
+    roamshift.test: linux-worker
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: roamshift-linux-worker
+  namespace: hdec-llm
+  labels:
+    app: roamshift-linux-worker
+    roamshift.test: linux-worker
+spec:
+  restartPolicy: Always
+  containers:
+    - name: worker
+      image: reg.hdec.com/pdc/postgres:15-alpine
+      imagePullPolicy: IfNotPresent
+      env:
+        - name: ROAMSHIFT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: roamshift-test-auth
+              key: ROAMSHIFT_TOKEN
+        - name: ROAMSHIFT_CONTROL
+          value: http://roamshift-control:7480
+        - name: ROAMSHIFT_ENVIRONMENT
+          value: linux
+        - name: ROAMSHIFT_CAPABILITIES
+          value: file.measure@1
+        - name: ROAMSHIFT_INPUT
+          value: /opt/roamshift/measure-input.txt
+      volumeMounts:
+        - name: opt
+          mountPath: /opt/roamshift
+      command:
+        - sh
+        - -c
+        - |
+          mkdir -p /opt/roamshift /tmp/roamshift
+          while true; do
+            if [ -x /opt/roamshift/roamshift-worker ] && [ -f /opt/roamshift/measure-input.txt ]; then
+              export ROAMSHIFT_START_ID="linux-$(date +%s)"
+              /opt/roamshift/roamshift-worker >>/tmp/roamshift/worker.log 2>&1
+            fi
+            sleep 2
+          done
+  volumes:
+    - name: opt
+      persistentVolumeClaim:
+        claimName: roamshift-linux-opt
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roamshift-control-b-opt
+  namespace: hdec-llm
+  labels:
+    roamshift.test: control-b
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: roamshift-control-b
+  namespace: hdec-llm
+  labels:
+    app: roamshift-control
+    roamshift.test: control-b
+spec:
+  restartPolicy: Always
+  containers:
+    - name: control
+      image: reg.hdec.com/pdc/postgres:15-alpine
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 7480
+      env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: roamshift-test-auth
+              key: DATABASE_URL
+        - name: ROAMSHIFT_MIGRATIONS
+          value: /opt/roamshift/migrations
+        - name: ROAMSHIFT_BIND
+          value: 0.0.0.0:7480
+        - name: ROAMSHIFT_ALLOW_NONLOCAL
+          value: "1"
+      volumeMounts:
+        - name: opt
+          mountPath: /opt/roamshift
+      command:
+        - sh
+        - -c
+        - |
+          mkdir -p /opt/roamshift/migrations /tmp/roamshift
+          while true; do
+            if [ -x /opt/roamshift/roamshift-control ]; then
+              /opt/roamshift/roamshift-control >>/tmp/roamshift/control.log 2>&1
+            fi
+            sleep 2
+          done
+  volumes:
+    - name: opt
+      persistentVolumeClaim:
+        claimName: roamshift-control-b-opt
