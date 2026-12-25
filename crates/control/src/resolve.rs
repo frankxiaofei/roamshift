@@ -14,38 +14,68 @@ pub async fn resolve(
 ) -> Result<serde_json::Value> {
     validate_resolve(request).map_err(|err| anyhow::anyhow!(err.public_reason))?;
     let rows = sqlx::query(
-        "SELECT e.executor_id, e.environment, e.capacity, e.reserved
+        "SELECT e.executor_id, e.environment, e.capacity, e.reserved,
+                r.capability_id, r.version
          FROM executor e
+         JOIN executor_binding b
+           ON b.tenant_id = e.tenant_id AND b.executor_id = e.executor_id
+         JOIN capability_release r
+           ON r.tenant_id = b.tenant_id AND r.release_id = b.release_id
          WHERE e.tenant_id = $1 AND e.revoked_at IS NULL AND e.draining = FALSE
-           AND e.last_seen_at > now() - interval '45 seconds'",
+           AND e.last_seen_at > now() - interval '45 seconds'
+           AND r.status = 'published'",
     )
     .bind(&identity.tenant_id)
     .fetch_all(db.pool())
     .await?;
 
-    let mut candidates = Vec::new();
+    let mut grouped: std::collections::BTreeMap<String, (String, Vec<String>)> =
+        std::collections::BTreeMap::new();
     for row in rows {
         let executor_id: String = row.get("executor_id");
         let environment: String = row.get("environment");
-        let tools = if environment == "linux" {
-            vec!["file.measure".into(), "linux".into(), "wc".into()]
+        let capability_id: String = row.get("capability_id");
+        let version: String = row.get("version");
+        let entry = grouped
+            .entry(executor_id)
+            .or_insert_with(|| (environment, Vec::new()));
+        entry.1.push(capability_id.clone());
+        entry.1.push(format!("{capability_id}@{version}"));
+        if entry.0 == "linux" || entry.0 == "hermes-cloud" {
+            entry.1.push("linux".into());
         } else {
-            vec!["file.measure".into(), "desktop".into(), "wc".into()]
-        };
+            entry.1.push("desktop".into());
+        }
+        if capability_id == "file.measure" {
+            entry.1.push("wc".into());
+        }
+    }
+
+    let mut environments = std::collections::BTreeMap::new();
+    let mut candidates = Vec::new();
+    for (executor_id, (environment, mut tools)) in grouped {
+        environments.insert(executor_id.clone(), environment.clone());
+        tools.sort();
+        tools.dedup();
         candidates.push(Candidate {
             id: executor_id,
             account: identity.tenant_id.clone(),
             online: true,
             tools,
-            transfer_bytes: if environment == "desktop" { 0 } else { 1 },
+            transfer_bytes: if environment == "desktop" || environment == "banfei" {
+                0
+            } else {
+                1
+            },
             estimated_ms: 10,
         });
     }
 
     let permitted: Vec<String> = candidates.iter().map(|item| item.id.clone()).collect();
+    let capability = request.capability_id.clone();
     let requires = match request.version_semantics {
-        VersionSemantics::LatestLocal => vec!["file.measure".into(), "desktop".into()],
-        VersionSemantics::ApprovedSnapshot => vec!["file.measure".into()],
+        VersionSemantics::LatestLocal => vec![capability, "desktop".into()],
+        VersionSemantics::ApprovedSnapshot => vec![capability],
     };
     let query = Query {
         account: identity.tenant_id.clone(),
@@ -54,7 +84,10 @@ pub async fn resolve(
         bound: if request.version_semantics == VersionSemantics::LatestLocal {
             candidates
                 .iter()
-                .find(|item| item.tools.iter().any(|tool| tool == "desktop"))
+                .find(|item| {
+                    item.tools.iter().any(|tool| tool == "desktop")
+                        && item.tools.iter().any(|tool| tool == &request.capability_id)
+                })
                 .map(|item| item.id.clone())
         } else {
             None
@@ -84,6 +117,7 @@ pub async fn resolve(
         "reason_codes": reasons,
         "selected_capability_version": decision.selected.as_ref().map(|_| request.capability_version.clone()),
         "selected_executor_id": decision.selected,
+        "selected_environment": decision.selected.as_ref().and_then(|id| environments.get(id)),
         "wait_until": if matches!(outcome, RouteOutcome::Wait) { Some(expires.to_string()) } else { None },
         "clarify_fields": [],
         "assessments": decision.assessments,

@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod registry;
 mod resolve;
+mod scheduler;
 mod state;
 
 use anyhow::{Context, Result, bail};
@@ -80,7 +81,17 @@ async fn serve() -> Result<()> {
         .await
         .with_context(|| format!("bind {}", config.bind))?;
     let local = listener.local_addr()?;
-    let state = api::AppState::new(config.clone(), local, database);
+    let state = api::AppState::new(config.clone(), local, database.clone());
+    if let Some(database) = database {
+        tokio::spawn(async move {
+            loop {
+                if let Err(error) = scheduler::tick(&database).await {
+                    tracing::warn!(%error, "scheduler tick failed");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        });
+    }
     let app = api::router(state.clone());
 
     println!(

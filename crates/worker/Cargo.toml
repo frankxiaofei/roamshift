@@ -16,4 +16,4 @@ roamshift-protocol = { path = "../protocol" }
 serde_json = "1"
 sha2 = "0.10"
 hex = "0.4"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal", "sync"] }

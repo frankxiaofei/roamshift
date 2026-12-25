@@ -48,7 +48,16 @@ impl Database {
     pub async fn migrate_up(&self, dir: &Path) -> Result<Vec<String>> {
         self.ensure_ledger().await?;
         let mut applied = Vec::new();
-        for version in ["001_base", "002_identity", "003_registry", "004_runtime"] {
+        for version in [
+            "001_base",
+            "002_identity",
+            "003_registry",
+            "004_runtime",
+            "005_task_payload",
+            "006_schedule",
+            "007_attempt_answer",
+            "008_schedule_ops",
+        ] {
             if self.is_applied(version).await? {
                 continue;
             }
@@ -71,7 +80,16 @@ impl Database {
     pub async fn migrate_down(&self, dir: &Path) -> Result<Vec<String>> {
         self.ensure_ledger().await?;
         let mut reverted = Vec::new();
-        for version in ["004_runtime", "003_registry", "002_identity", "001_base"] {
+        for version in [
+            "008_schedule_ops",
+            "007_attempt_answer",
+            "006_schedule",
+            "005_task_payload",
+            "004_runtime",
+            "003_registry",
+            "002_identity",
+            "001_base",
+        ] {
             if !self.is_applied(version).await? {
                 continue;
             }

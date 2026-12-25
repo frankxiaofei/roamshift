@@ -63,6 +63,7 @@ fn selected_response_requires_executor() {
         reason_codes: vec!["eligible".into()],
         selected_capability_version: Some("1".into()),
         selected_executor_id: None,
+        selected_environment: None,
         wait_until: None,
         clarify_fields: vec![],
     };
@@ -90,4 +91,23 @@ fn read_success_requires_artifact_digest() {
 fn unknown_fields_are_rejected() {
     let raw = r#"{"protocol":"v1","name":"hermes","capabilities":[],"extra":true}"#;
     assert!(parse_and_validate("create_agent", raw).is_err());
+}
+
+#[test]
+fn schedule_accepts_calendar_rules_and_rejects_unknown() {
+    let mut request = ScheduleRequest {
+        protocol: PROTOCOL_VERSION.into(),
+        timezone: "Asia/Shanghai".into(),
+        rule: "daily:09:30".into(),
+        version_semantics: VersionSemantics::ApprovedSnapshot,
+        grace_ms: 60_000,
+        enabled: true,
+    };
+    assert!(validate_schedule(&request).is_ok());
+    request.rule = "every:60".into();
+    assert!(validate_schedule(&request).is_ok());
+    request.rule = "weekly:monday".into();
+    assert!(validate_schedule(&request).is_err());
+    request.rule = "daily:9:30".into();
+    assert!(validate_schedule(&request).is_err());
 }

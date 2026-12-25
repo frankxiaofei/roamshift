@@ -320,7 +320,54 @@ pub fn validate_schedule(request: &ScheduleRequest) -> Result<()> {
     require_protocol(&request.protocol)?;
     require_nonempty("timezone", &request.timezone)?;
     require_nonempty("rule", &request.rule)?;
-    Ok(())
+    validate_schedule_rule(&request.rule)
+}
+
+fn validate_schedule_rule(rule: &str) -> Result<()> {
+    if let Some(stamp) = rule.strip_prefix("once:") {
+        require_rfc3339("rule", stamp)?;
+        return Ok(());
+    }
+    if let Some(seconds) = rule
+        .strip_prefix("delay:")
+        .or_else(|| rule.strip_prefix("every:"))
+    {
+        let seconds: u64 = seconds.parse().map_err(|_| {
+            ProtocolError::invalid("rule", "delay and every rules must be whole seconds")
+        })?;
+        if !(1..=86400).contains(&seconds) {
+            return Err(ProtocolError::invalid(
+                "rule",
+                "delay and every seconds must be 1..=86400",
+            ));
+        }
+        return Ok(());
+    }
+    if let Some(clock) = rule.strip_prefix("daily:") {
+        let Some((hour, minute)) = clock.split_once(':') else {
+            return Err(ProtocolError::invalid(
+                "rule",
+                "daily rule must be daily:HH:MM",
+            ));
+        };
+        let hour: u8 = hour
+            .parse()
+            .map_err(|_| ProtocolError::invalid("rule", "daily hour must be 00-23"))?;
+        let minute: u8 = minute
+            .parse()
+            .map_err(|_| ProtocolError::invalid("rule", "daily minute must be 00-59"))?;
+        if hour > 23 || minute > 59 || clock.len() != 5 {
+            return Err(ProtocolError::invalid(
+                "rule",
+                "daily rule must be daily:HH:MM",
+            ));
+        }
+        return Ok(());
+    }
+    Err(ProtocolError::invalid(
+        "rule",
+        "rule must be once:<rfc3339>, delay:<seconds>, every:<seconds>, or daily:HH:MM",
+    ))
 }
 
 pub fn validate_handoff(request: &HandoffRequest) -> Result<()> {

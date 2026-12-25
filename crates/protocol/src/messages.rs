@@ -136,6 +136,9 @@ pub struct ResolveRouteResponse {
     pub reason_codes: Vec<String>,
     pub selected_capability_version: Option<String>,
     pub selected_executor_id: Option<OpaqueId>,
+    /// 选中执行器的环境。旧响应可以不带这个字段。
+    #[serde(default)]
+    pub selected_environment: Option<String>,
     pub wait_until: Option<String>,
     pub clarify_fields: Vec<String>,
 }
